@@ -1,0 +1,211 @@
+
+#include <ESP8266WiFi.h>
+#include <ESP8266WebServer.h>
+
+const char *ssid = "Home_Automation";
+const char *password = "12345678";
+
+const int relay1Pin = D1;
+const int relay2Pin = D2;
+
+bool relay1State = HIGH; // Active LOW Relay (HIGH = OFF)
+bool relay2State = HIGH;
+
+ESP8266WebServer server(80);
+
+String getHTMLPage() {
+  String html = "<!DOCTYPE html><html lang=\"en\">";
+  html += "<head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">";
+  html += "<title>TECHNICAL BD HOME AUTOMATION</title>";
+  html += "<style>";
+
+  // Default Dark Theme Variables
+  html += "* { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Roboto, sans-serif; transition: background-color 0.4s, color 0.4s, border-color 0.4s, box-shadow 0.4s; }";
+
+  html += ":root {";
+  html += "--bg-color: #05070a;";
+  html += "--card-bg: #0d1117;";
+  html += "--header-bg: #0c1017;";
+  html += "--text-main: #ffffff;";
+  html += "--border-cyan: #00f2fe;";
+  html += "--text-pink: #ff007f;";
+  html += "--text-green: #00ff88;";
+  html += "--card-shadow: 8px 8px 16px #030406, -8px -8px 16px #171d28;";
+  html += "--btn-off-bg: #121824;";
+  html += "--btn-off-border: #1a2332;";
+  html += "}";
+
+  // Light Cyber Theme Variables
+  html += ".light-mode {";
+  html += "--bg-color: #e0e5ec;";
+  html += "--card-bg: #e0e5ec;";
+  html += "--header-bg: #e0e5ec;";
+  html += "--text-main: #1a202c;";
+  html += "--border-cyan: #0088ff;";
+  html += "--text-pink: #d80062;";
+  html += "--text-green: #00a859;";
+  html += "--card-shadow: 9px 9px 16px #a3b1c6, -9px -9px 16px #ffffff;";
+  html += "--btn-off-bg: #e0e5ec;";
+  html += "--btn-off-border: #d1d9e6;";
+  html += "}";
+
+  html += "body { background-color: var(--bg-color); color: var(--text-main); display: flex; flex-direction: column; align-items: center; min-height: 100vh; padding: 15px; }";
+
+  // Header Box
+  html += ".header-card { width: 100%; max-width: 360px; background: var(--header-bg); border: 2px solid var(--border-cyan); border-radius: 18px; padding: 15px; text-align: center; margin-bottom: 20px; box-shadow: 0 0 15px rgba(0, 242, 254, 0.2); }";
+  html += ".header-title { color: var(--text-pink); font-size: 13px; font-weight: 700; letter-spacing: 1.5px; margin-bottom: 5px; }";
+  html += ".header-subtitle { color: var(--border-cyan); font-size: 17px; font-weight: 800; letter-spacing: 1px; margin-bottom: 5px; }";
+  html += ".header-tag { color: var(--text-green); font-size: 10px; font-weight: 600; letter-spacing: 1px; }";
+
+  // Relay Cards
+  html += ".card-container { width: 100%; max-width: 360px; display: flex; flex-direction: column; gap: 20px; }";
+  html += ".relay-card { background: var(--card-bg); border-radius: 22px; padding: 25px 20px; text-align: center; box-shadow: var(--card-shadow); }";
+  html += ".relay-title-1 { color: var(--border-cyan); font-size: 20px; font-weight: 700; margin-bottom: 15px; }";
+  html += ".relay-title-2 { color: var(--text-green); font-size: 20px; font-weight: 700; margin-bottom: 15px; }";
+
+  // 3D Circular Glow Buttons
+  html += ".btn-container { display: flex; justify-content: center; align-items: center; margin: 10px 0; }";
+  html += ".btn-3d { display: flex; justify-content: center; align-items: center; width: 95px; height: 95px; border-radius: 50%; text-decoration: none; font-size: 16px; font-weight: 800; letter-spacing: 1px; }";
+
+  // ON State
+  html += ".btn-on { background: #00f2fe; color: #000; border: 3px solid #ffffff; box-shadow: 0 0 25px #00f2fe, 0 0 45px rgba(0, 242, 254, 0.6); }";
+  html += ".btn-on:active { transform: scale(0.92); }";
+
+  // OFF State
+  html += ".btn-off { background: var(--btn-off-bg); color: #718096; border: 2px solid var(--btn-off-border); box-shadow: var(--card-shadow); }";
+  html += ".btn-off:active { transform: scale(0.92); }";
+
+  // Theme Footer Card
+  html += ".theme-card { width: 100%; max-width: 360px; background: var(--header-bg); border: 1.5px solid var(--text-pink); border-radius: 18px; padding: 16px 20px; margin-top: 20px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 0 10px rgba(255, 0, 127, 0.2); }";
+  html += ".theme-text { color: var(--text-pink); font-size: 13px; font-weight: 700; letter-spacing: 1.5px; }";
+
+  // Toggle Switch
+  html += ".switch { position: relative; display: inline-block; width: 52px; height: 26px; }";
+  html += ".switch input { opacity: 0; width: 0; height: 0; }";
+  html += ".slider { position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0; background-color: #1a2332; transition: .4s; border-radius: 34px; border: 1px solid var(--text-pink); }";
+  html += ".slider:before { position: absolute; content: \"\"; height: 18px; width: 18px; left: 4px; bottom: 3px; background-color: #00f2fe; transition: .4s; border-radius: 50%; box-shadow: 0 0 8px #00f2fe; }";
+  html += "input:checked + .slider:before { transform: translateX(24px); background-color: var(--text-pink); box-shadow: 0 0 8px var(--text-pink); }";
+
+  html += "</style></head><body>";
+
+  // Header Section
+  html += "<div class=\"header-card\">";
+  html += "<div class=\"header-title\">TECHNICAL BD YOUTUBE CHANNEL</div>";
+  html += "<div class=\"header-subtitle\">HOME AUTOMATION PROJECT</div>";
+  html += "<div class=\"header-tag\">ESP8266 2-CHANNEL RELAY CONTROL</div>";
+  html += "</div>";
+
+  html += "<div class=\"card-container\">";
+
+  // Relay 1 Card
+  html += "<div class=\"relay-card\"><div class=\"relay-title-1\">Relay 1</div><div class=\"btn-container\">";
+
+  if (relay1State == LOW) {
+    html += "<a href=\"/relay1/off\" class=\"btn-3d btn-on\">ON</a>";
+  } else {
+    html += "<a href=\"/relay1/on\" class=\"btn-3d btn-off\">OFF</a>";
+  }
+
+  html += "</div></div>";
+
+  // Relay 2 Card
+  html += "<div class=\"relay-card\"><div class=\"relay-title-2\">Relay 2</div><div class=\"btn-container\">";
+
+  if (relay2State == LOW) {
+    html += "<a href=\"/relay2/off\" class=\"btn-3d btn-on\">ON</a>";
+  } else {
+    html += "<a href=\"/relay2/on\" class=\"btn-3d btn-off\">OFF</a>";
+  }
+
+  html += "</div></div>";
+  html += "</div>";
+
+  // Theme Switch Footer
+  html += "<div class=\"theme-card\">";
+  html += "<div class=\"theme-text\">THEME MODE</div>";
+  html += "<label class=\"switch\"><input type=\"checkbox\" id=\"themeToggle\" onchange=\"toggleTheme()\"><span class=\"slider\"></span></label>";
+  html += "</div>";
+
+  // JavaScript for Dynamic Theme Switching & Local Storage
+  html += "<script>";
+  html += "function toggleTheme() {";
+  html += "var checkBox = document.getElementById('themeToggle');";
+  html += "if (checkBox.checked) {";
+  html += "document.body.classList.add('light-mode');";
+  html += "localStorage.setItem('theme', 'light');";
+  html += "} else {";
+  html += "document.body.classList.remove('light-mode');";
+  html += "localStorage.setItem('theme', 'dark');";
+  html += "}";
+  html += "}";
+
+  // Load saved theme state on refresh
+  html += "window.onload = function() {";
+  html += "var savedTheme = localStorage.getItem('theme');";
+  html += "if (savedTheme === 'light') {";
+  html += "document.body.classList.add('light-mode');";
+  html += "document.getElementById('themeToggle').checked = true;";
+  html += "}";
+  html += "};";
+
+  html += "</script>";
+  html += "</body></html>";
+
+  return html;
+}
+
+void handleRoot() {
+  server.send(200, "text/html", getHTMLPage());
+}
+
+void handleRelay1On() {
+  relay1State = LOW;
+  digitalWrite(relay1Pin, relay1State);
+  server.sendHeader("Location", "/");
+  server.send(303);
+}
+
+void handleRelay1Off() {
+  relay1State = HIGH;
+  digitalWrite(relay1Pin, relay1State);
+  server.sendHeader("Location", "/");
+  server.send(303);
+}
+
+void handleRelay2On() {
+  relay2State = LOW;
+  digitalWrite(relay2Pin, relay2State);
+  server.sendHeader("Location", "/");
+  server.send(303);
+}
+
+void handleRelay2Off() {
+  relay2State = HIGH;
+  digitalWrite(relay2Pin, relay2State);
+  server.sendHeader("Location", "/");
+  server.send(303);
+}
+
+void setup() {
+  Serial.begin(115200);
+
+  pinMode(relay1Pin, OUTPUT);
+  pinMode(relay2Pin, OUTPUT);
+
+  digitalWrite(relay1Pin, relay1State);
+  digitalWrite(relay2Pin, relay2State);
+
+  WiFi.softAP(ssid, password);
+
+  server.on("/", handleRoot);
+  server.on("/relay1/on", handleRelay1On);
+  server.on("/relay1/off", handleRelay1Off);
+  server.on("/relay2/on", handleRelay2On);
+  server.on("/relay2/off", handleRelay2Off);
+
+  server.begin();
+}
+
+void loop() {
+  server.handleClient();
+}
